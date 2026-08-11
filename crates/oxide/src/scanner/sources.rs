@@ -815,12 +815,17 @@ pub fn public_source_entries_to_private_source_entries(
                     // but `base` itself is not.
                     if dir != base {
                         if let Some(gitignore) = gitignore {
-                            if gitignore
-                                .matched_path_or_any_parents(&base, true)
-                                .is_ignore()
-                            {
-                                source = SourceEntry::External { base: base.into() };
-                                break;
+                            // Match git's precedence: the nearest `.gitignore` with a definitive
+                            // answer wins. A directory that is re-included by a deeper
+                            // `!the-directory` pattern is not ignored, even when an ancestor
+                            // `.gitignore` ignores it.
+                            match gitignore.matched_path_or_any_parents(&base, true) {
+                                ignore::Match::Ignore(_) => {
+                                    source = SourceEntry::External { base: base.into() };
+                                    break;
+                                }
+                                ignore::Match::Whitelist(_) => break,
+                                ignore::Match::None => {}
                             }
                         }
                     }
